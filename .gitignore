@@ -1,0 +1,7 @@
+code/obj/
+code/bin/
+*.o
+*.d
+.priority.log
+.qemu.out
+.gdb.in
