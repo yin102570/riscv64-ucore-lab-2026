@@ -6,6 +6,15 @@
 #include <stdio.h>
 #include <sync.h>
 
+// lab6 function3 2410749
+/* 定义调度类选择宏，默认使用 RR 以通过 make grade，传入 -DSCHED_CLASS=1 切换为 Stride。 */
+#define SCHED_RR     0
+#define SCHED_STRIDE 1
+
+#ifndef SCHED_CLASS
+#define SCHED_CLASS SCHED_RR
+#endif
+
 /*
  * Mechanism layer.  This file owns the only run queue and the state
  * transitions around it; it must not contain any RR/Stride-specific test.
@@ -49,7 +58,13 @@ sched_class_proc_tick(struct proc_struct *proc)
 void
 sched_init(void)
 {
+    // lab6 function3 2410749
+    /* 按编译宏在唯一选择点绑定调度类，后续 Challenge 算法可直接在此扩展分支。 */
+#if SCHED_CLASS == SCHED_STRIDE
+    sched_class = &stride_sched_class;
+#else
     sched_class = &default_sched_class;
+#endif
 
     rq = &__rq;
     rq->max_time_slice = MAX_TIME_SLICE;

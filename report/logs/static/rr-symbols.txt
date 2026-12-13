@@ -1,0 +1,9 @@
+ffffffffc0205030 t RR_init
+ffffffffc020503e t RR_pick_next
+ffffffffc020504e t RR_proc_tick
+ffffffffc0205064 t RR_dequeue
+ffffffffc02050da t RR_enqueue
+ffffffffc0205132 T sched_class_proc_tick
+ffffffffc020515a T sched_init
+ffffffffc0216148 D default_sched_class
+ffffffffc021a658 b sched_class

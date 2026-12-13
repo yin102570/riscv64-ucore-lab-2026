@@ -4,5 +4,7 @@
 #include <sched.h>
 
 extern struct sched_class default_sched_class;
+// lab6 function3 2410749
+extern struct sched_class stride_sched_class;
 
 #endif /* !__KERN_SCHEDULE_DEFAULT_SCHED_H__ */

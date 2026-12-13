@@ -1,0 +1,4 @@
+priority:                (4.3s)
+  -check result:                             OK
+  -check output:                             OK
+Total Score: 50/50

@@ -1,0 +1,10 @@
+ffffffffc0205030 t stride_init
+ffffffffc020503e t stride_pick_next
+ffffffffc0205066 t stride_proc_tick
+ffffffffc020507c t skew_heap_merge.constprop.0
+ffffffffc020522a t stride_enqueue
+ffffffffc0205314 t stride_dequeue
+ffffffffc02055ba T sched_class_proc_tick
+ffffffffc02055e2 T sched_init
+ffffffffc0217038 D stride_sched_class
+ffffffffc021b548 b sched_class

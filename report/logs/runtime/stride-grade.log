@@ -1,0 +1,7 @@
+priority:                (4.3s)
+  -check result:                             WRONG
+   -e !! error: missing 'sched class: RR_scheduler'
+
+  -check output:                             OK
+Total Score: 10/50
+make: *** [Makefile:271: grade] Error 1
