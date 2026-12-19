@@ -115,6 +115,20 @@ sys_lab6_set_priority(uint64_t arg[])
     return 0;
 }
 
+static int
+sys_lab6_set_sched_hint(uint64_t arg[])
+{
+    lab6_set_sched_hint((uint32_t)arg[0]);
+    return 0;
+}
+
+static int
+sys_lab6_get_runtime_ticks(uint64_t arg[])
+{
+    (void)arg;
+    return (int)lab6_get_runtime_ticks();
+}
+
 static int (*const syscalls[NR_SYSCALLS])(uint64_t[]) = {
     [SYS_exit]   = sys_exit,
     [SYS_fork]   = sys_fork,
@@ -127,6 +141,8 @@ static int (*const syscalls[NR_SYSCALLS])(uint64_t[]) = {
     [SYS_pgdir]  = sys_pgdir,
     [SYS_gettime] = sys_gettime,
     [SYS_lab6_set_priority] = sys_lab6_set_priority,
+    [SYS_lab6_set_sched_hint] = sys_lab6_set_sched_hint,
+    [SYS_lab6_get_runtime_ticks] = sys_lab6_get_runtime_ticks,
 };
 
 void

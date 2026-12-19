@@ -1,38 +1,13 @@
-# Lab 6 提示词汇总
+# Lab6 提示词索引
 
-本文件汇总 Lab 6 使用过的全部提示词，与 [report.md](./report.md) 第四部分“最终提示词 / 实现迭代过程”一一对应。
+每个文件均包含该模块的 spec、完整最终 prompt、实际结果和调试记录。提示词先固定输入输出、不变量和修改边界，再要求生成代码；运行结果由 `report/logs/runtime/` 中的串口日志核对。
 
-## 环境
+| 文件 | 内容 |
+|---|---|
+| `prompts/module1.md` | 调度字段初始化、时钟中断和框架接入 |
+| `prompts/module2.md` | RR 五个接口、链表不变量和时间片 |
+| `prompts/module3.md` | Stride、斜堆、溢出比较和比例证明 |
+| `prompts/challenge1.md` | FIFO、SJF、Priority、HRRN 与定量测试 |
+| `prompts/challenge2.md` | 简化 CFS、vruntime、权重和对照实验 |
 
-| 项目 | 内容 |
-|------|------|
-| AI 工具 | dsh（DeepSeek Harness）Web 界面 |
-| 底层模型 | DeepSeek-V4-Flash |
-| 工作区 | `~/ucore-lab/lab6`（WSL 原生路径） |
-| 运行环境 | WSL2 Ubuntu 22.04 + `/opt/riscv` 交叉工具链 + qemu-system-riscv64 7.0.0 |
-
-## 记录格式
-
-每完成一次有效迭代追加一条，全文件保持同一顺序（时间正序）。
-
-### <模块 / 练习名> · 迭代 <序号>
-
-**提示词**
-
-```text
-<完整粘贴该次发给 AI 的提示词>
-```
-
-**结果**：<一次通过 / 报错信息摘要 / 需要人工修正的点>
-
-**下一步调整**：<针对问题修改了提示词的哪一部分，为什么这样改>
-
-**产物**：<改动的文件，例如 kern/init/init.c>
-
-**截图**：<对应的 images/ 文件名，如有>
-
----
-
-## 记录
-
-（从下一次向 dsh 下达任务开始，在这里逐条追加）
+提示词记录中的命令使用 WSL2、`riscv64-unknown-elf-gcc` 和 QEMU；不把没有实际运行过的输出写入报告。

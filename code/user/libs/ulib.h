@@ -14,6 +14,8 @@ int getpid(void);
 void pgdir(void);
 unsigned int gettime_msec(void);
 void lab6_setpriority(uint32_t priority);
+void lab6_setschedhint(uint32_t hint);
+uint32_t lab6_getrunticks(void);
 
 void __panic(const char *file, int line, const char *fmt, ...);
 #define panic(...) __panic(__FILE__, __LINE__, __VA_ARGS__)

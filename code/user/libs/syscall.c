@@ -67,3 +67,11 @@ void sys_lab6_set_priority(uint64_t priority)
 {
     syscall(SYS_lab6_set_priority, priority, 0, 0, 0, 0);
 }
+uint32_t sys_lab6_get_runtime_ticks(void)
+{
+    return (uint32_t)syscall(SYS_lab6_get_runtime_ticks, 0, 0, 0, 0, 0);
+}
+void sys_lab6_set_sched_hint(uint64_t hint)
+{
+    syscall(SYS_lab6_set_sched_hint, hint, 0, 0, 0, 0);
+}

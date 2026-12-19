@@ -69,6 +69,17 @@ struct proc_struct
     skew_heap_entry_t lab6_run_pool;        // entry in the Stride run pool
     uint32_t lab6_stride;                   // Stride value
     uint32_t lab6_priority;                 // Stride priority (>= 1)
+    uint32_t lab6_sched_hint;
+    uint32_t sched_enqueue_tick;
+    uint32_t sched_arrival_tick;
+    uint32_t sched_first_dispatch_tick;
+    uint32_t sched_wait_ticks;
+    uint32_t sched_run_ticks;
+    uint64_t lab6_vruntime;
+    uint64_t sched_comparisons_at_arrival;
+    bool sched_has_arrived;
+    bool sched_has_dispatched;
+    bool sched_metrics_enabled;
 };
 
 #define PF_EXITING 0x00000001 // the process should exit as soon as possible
@@ -91,6 +102,8 @@ void cpu_idle(void) __attribute__((noreturn));
 
 // LAB6: larger priority means a larger CPU share in Stride scheduling.
 void lab6_set_priority(uint32_t priority);
+void lab6_set_sched_hint(uint32_t hint);
+uint32_t lab6_get_runtime_ticks(void);
 
 struct proc_struct *find_proc(int pid);
 int do_fork(uint32_t clone_flags, uintptr_t stack, struct trapframe *tf);

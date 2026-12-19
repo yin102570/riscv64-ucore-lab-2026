@@ -23,6 +23,8 @@
 /* Lab6-only calls.  The priority number is deliberately out of the normal
  * range so the dispatch table cannot alias a Lab5 call by accident. */
 #define SYS_lab6_set_priority 255
+#define SYS_lab6_set_sched_hint 254
+#define SYS_lab6_get_runtime_ticks 253
 
 #define NR_SYSCALLS         256
 

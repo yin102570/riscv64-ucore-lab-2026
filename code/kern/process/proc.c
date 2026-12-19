@@ -216,6 +216,7 @@ do_exit(int error_code)
         panic("initproc exit.\n");
     }
 
+    sched_print_exit_metrics(current);
     struct mm_struct *mm = current->mm;
     if (mm != NULL)
     {
@@ -288,6 +289,7 @@ init_main(void *arg)
     }
 
     cprintf("all user-mode processes have quit.\n");
+    sched_print_summary();
     assert(initproc->cptr == NULL && initproc->yptr == NULL && initproc->optr == NULL);
     assert(nr_process == 2);
     assert(list_next(&proc_list) == &(initproc->list_link));
@@ -598,6 +600,16 @@ alloc_proc(void)
         skew_heap_init(&(proc->lab6_run_pool));
         proc->lab6_stride = 0;
         proc->lab6_priority = 1;
+        proc->lab6_sched_hint = 1;
+        proc->sched_enqueue_tick = 0;
+        proc->sched_arrival_tick = 0;
+        proc->sched_first_dispatch_tick = 0;
+        proc->sched_wait_ticks = 0;
+        proc->sched_run_ticks = 0;
+        proc->lab6_vruntime = 0;
+        proc->sched_has_arrived = 0;
+        proc->sched_has_dispatched = 0;
+        proc->sched_metrics_enabled = 0;
     }
     return proc;
 }
@@ -704,6 +716,9 @@ do_fork(uint32_t clone_flags, uintptr_t stack, struct trapframe *tf)
         goto fork_out;
     }
     proc->parent = current;
+    proc->lab6_priority = current->lab6_priority;
+    proc->lab6_sched_hint = current->lab6_sched_hint;
+    proc->sched_metrics_enabled = current->sched_metrics_enabled;
 
     ret = setup_kstack(proc);
     if (ret != 0)
@@ -801,6 +816,23 @@ lab6_set_priority(uint32_t priority)
 {
     cprintf("set priority to %d\n", priority);
     current->lab6_priority = (priority == 0) ? 1 : priority;
+}
+
+void
+lab6_set_sched_hint(uint32_t hint)
+{
+    if (hint == 0) {
+        hint = 1;
+    }
+    current->lab6_sched_hint = hint;
+    current->sched_metrics_enabled = 1;
+    sched_enable_metrics();
+}
+
+uint32_t
+lab6_get_runtime_ticks(void)
+{
+    return current->sched_run_ticks;
 }
 
 void

@@ -9,21 +9,21 @@
 
 `sched_init()` 中保留单一调度类切换点，通过 `SCHED_CLASS` 宏控制调度器：
 
-- `SCHED_RR = 0`（默认）：绑定 `default_sched_class`，直接支持 `make grade` 满分通过；
-- `SCHED_STRIDE = 1`：绑定 `stride_sched_class`。
+- `SCHED_STRIDE = 1`（默认）：绑定 `stride_sched_class`，完成指导书要求的缺省调度器替换；
+- `SCHED_RR = 0`：绑定 `default_sched_class`，作为对照配置。
 
-### 默认构建（RR 调度器与 `make grade`）
+### 默认构建（Stride 调度器与 `make grade`）
 
 ```bash
 make clean
 make grade
 ```
 
-### Stride 调度器构建与运行
+### RR 对照构建与运行
 
 ```bash
 make clean
-make build-priority DEFS+=-DSCHED_CLASS=1
+make build-priority DEFS+=-DSCHED_CLASS=0
 qemu-system-riscv64 -machine virt -nographic -bios default -kernel bin/ucore.img
 ```
 
@@ -31,10 +31,10 @@ qemu-system-riscv64 -machine virt -nographic -bios default -kernel bin/ucore.img
 
 ### 运行时日志（`report/logs/runtime/`）
 
-- `rr-grade.log`：默认 RR 构建下 `make grade` 完整输出（`50/50`）。
+- `rr-grade.log`：RR 对照构建下的 `make grade` 输出。
 - `rr-priority.log` / `rr-matrix.log` / `rr-yield.log` / `rr-spin.log` / `rr-forktree.log`：RR 基线五项回归测试完整串口日志。
 - `stride-build.log`：Stride 构建完整编译与链接日志。
-- `stride-grade.log`：切换为 Stride 时执行 `make grade` 的对照输出（仅 `grade.sh` 硬编码的 `sched class: RR_scheduler` 不匹配，其余检查全通过）。
+- `stride-grade.log`：默认 Stride 配置执行 `make grade` 的最终输出（`50/50`）。
 - `stride-priority.log` / `stride-matrix.log` / `stride-yield.log` / `stride-spin.log` / `stride-forktree.log` / `stride-cowtest.log`：Stride 调度器下六项回归测试完整串口日志。
 
 ### 静态分析日志（`report/logs/static/`）

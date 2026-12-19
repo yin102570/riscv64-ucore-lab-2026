@@ -6,13 +6,16 @@
 #include <stdio.h>
 #include <sync.h>
 
-// lab6 function3 2410749
-/* 定义调度类选择宏，默认使用 RR 以通过 make grade，传入 -DSCHED_CLASS=1 切换为 Stride。 */
-#define SCHED_RR     0
+#define SCHED_RR 0
 #define SCHED_STRIDE 1
+#define SCHED_FIFO 2
+#define SCHED_SJF 3
+#define SCHED_PRIORITY 4
+#define SCHED_HRRN 5
+#define SCHED_CFS 6
 
 #ifndef SCHED_CLASS
-#define SCHED_CLASS SCHED_RR
+#define SCHED_CLASS SCHED_STRIDE
 #endif
 
 /*
@@ -28,6 +31,15 @@ sched_class_enqueue(struct proc_struct *proc)
 {
     /* idleproc is the fallback, never a member of a runnable queue. */
     if (proc != idleproc) {
+        proc->sched_enqueue_tick = rq->clock;
+        if (!proc->sched_has_arrived) {
+            proc->sched_arrival_tick = rq->clock;
+            proc->sched_comparisons_at_arrival = rq->comparisons;
+            proc->sched_has_arrived = 1;
+        }
+        if (proc->sched_metrics_enabled) {
+            rq->metrics_enabled = 1;
+        }
         sched_class->enqueue(rq, proc);
     }
 }
@@ -35,19 +47,30 @@ sched_class_enqueue(struct proc_struct *proc)
 static inline void
 sched_class_dequeue(struct proc_struct *proc)
 {
+    if (proc != idleproc && proc->sched_enqueue_tick <= rq->clock) {
+        proc->sched_wait_ticks += rq->clock - proc->sched_enqueue_tick;
+    }
     sched_class->dequeue(rq, proc);
 }
 
 static inline struct proc_struct *
 sched_class_pick_next(void)
 {
-    return sched_class->pick_next(rq);
+    rq->decisions++;
+    struct proc_struct *proc = sched_class->pick_next(rq);
+    if (proc != NULL && !proc->sched_has_dispatched) {
+        proc->sched_first_dispatch_tick = rq->clock;
+        proc->sched_has_dispatched = 1;
+    }
+    return proc;
 }
 
 void
 sched_class_proc_tick(struct proc_struct *proc)
 {
+    rq->clock++;
     if (proc != idleproc) {
+        proc->sched_run_ticks++;
         sched_class->proc_tick(rq, proc);
     } else {
         /* An idle CPU should look for work on the next trap return. */
@@ -58,19 +81,75 @@ sched_class_proc_tick(struct proc_struct *proc)
 void
 sched_init(void)
 {
-    // lab6 function3 2410749
-    /* 按编译宏在唯一选择点绑定调度类，后续 Challenge 算法可直接在此扩展分支。 */
-#if SCHED_CLASS == SCHED_STRIDE
-    sched_class = &stride_sched_class;
-#else
+#if SCHED_CLASS == SCHED_RR
     sched_class = &default_sched_class;
+#elif SCHED_CLASS == SCHED_STRIDE
+    sched_class = &stride_sched_class;
+#elif SCHED_CLASS == SCHED_FIFO
+    sched_class = &fifo_sched_class;
+#elif SCHED_CLASS == SCHED_SJF
+    sched_class = &sjf_sched_class;
+#elif SCHED_CLASS == SCHED_PRIORITY
+    sched_class = &priority_sched_class;
+#elif SCHED_CLASS == SCHED_HRRN
+    sched_class = &hrrn_sched_class;
+#elif SCHED_CLASS == SCHED_CFS
+    sched_class = &cfs_sched_class;
+#else
+#error "Unsupported SCHED_CLASS"
 #endif
 
     rq = &__rq;
     rq->max_time_slice = MAX_TIME_SLICE;
+    rq->clock = 0;
+    rq->min_vruntime = 0;
+    rq->comparisons = 0;
+    rq->decisions = 0;
+    rq->metrics_enabled = 0;
     sched_class->init(rq);
 
     cprintf("sched class: %s\n", sched_class->name);
+}
+
+void
+sched_count_comparison(void)
+{
+    if (rq != NULL) {
+        rq->comparisons++;
+    }
+}
+
+void
+sched_enable_metrics(void)
+{
+    if (rq != NULL) {
+        rq->metrics_enabled = 1;
+    }
+}
+
+void
+sched_print_exit_metrics(struct proc_struct *proc)
+{
+    if (!proc->sched_metrics_enabled || !proc->sched_has_arrived) {
+        return;
+    }
+    uint32_t response = proc->sched_first_dispatch_tick - proc->sched_arrival_tick;
+    uint32_t turnaround = rq->clock - proc->sched_arrival_tick;
+    cprintf("SCHED_METRIC pid=%d name=%s hint=%d weight=%d response=%d wait=%d run=%d turnaround=%d comparisons=%d\n",
+            proc->pid, proc->name, proc->lab6_sched_hint, proc->lab6_priority,
+            response, proc->sched_wait_ticks, proc->sched_run_ticks, turnaround,
+            (uint32_t)(rq->comparisons - proc->sched_comparisons_at_arrival));
+}
+
+void
+sched_print_summary(void)
+{
+    if (rq->metrics_enabled) {
+        cprintf("SCHED_TOTAL policy=%s ticks=%d decisions=%d comparisons=%d comparisons_per_decision=%d\n",
+                sched_class->name, rq->clock, (uint32_t)rq->decisions,
+                (uint32_t)rq->comparisons,
+                rq->decisions == 0 ? 0 : (uint32_t)(rq->comparisons / rq->decisions));
+    }
 }
 
 void

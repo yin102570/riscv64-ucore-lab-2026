@@ -10,7 +10,7 @@
 
 - 新增 `code/kern/schedule/default_sched_stride.c`：实现 `proc_stride_comp_f` 及五个 `stride_*` 接口，导出 `stride_sched_class`；
 - 更新 `code/kern/schedule/default_sched.h`：声明 `extern struct sched_class stride_sched_class;`；
-- 更新 `code/kern/schedule/sched.c`：在 `sched_init()` 单一选择点引入 `SCHED_CLASS` 编译宏（`SCHED_RR = 0`、`SCHED_STRIDE = 1`），默认使用 `SCHED_RR` 以保证 `make grade` 直接通过 `50/50`，编译传入 `DEFS+=-DSCHED_CLASS=1` 时切换为 `stride_sched_class`，并便于后续 Challenge 调度类在同一位置扩展。
+- 更新 `code/kern/schedule/sched.c`：在 `sched_init()` 单一选择点引入 `SCHED_CLASS` 编译宏（`SCHED_RR = 0`、`SCHED_STRIDE = 1`），默认使用 `SCHED_STRIDE` 完成指导书要求的缺省调度器替换，`SCHED_CLASS=0` 保留 RR 对照，并便于后续 Challenge 调度类在同一位置扩展。
 
 本模块不修改 `schedule()`、`wakeup_proc()`、`alloc_proc()` 和 `interrupt_handler()` 的通用机制层逻辑。
 
@@ -65,7 +65,7 @@
    - `stride_pick_next(struct run_queue *rq)`：空堆返回 `NULL`；否则取堆顶进程，若 `lab6_priority == 0` 则 `lab6_stride += BIG_STRIDE`，否则 `lab6_stride += BIG_STRIDE / lab6_priority`，返回该进程。
    - `stride_proc_tick(struct run_queue *rq, struct proc_struct *proc)`：若 `time_slice > 0` 则递减，降为 0 时置 `need_resched = 1`。
 2. 在 `kern/schedule/default_sched.h` 中声明 `extern struct sched_class stride_sched_class;`。
-3. 在 `kern/schedule/sched.c` 的 `sched_init()` 中通过 `SCHED_CLASS` 编译宏绑定调度类：默认 `SCHED_RR`（0）对应 `default_sched_class`，`SCHED_STRIDE`（1）对应 `stride_sched_class`。
+3. 在 `kern/schedule/sched.c` 的 `sched_init()` 中通过 `SCHED_CLASS` 编译宏绑定调度类：默认 `SCHED_STRIDE`（1）对应 `stride_sched_class`，`SCHED_RR`（0）对应 `default_sched_class`。
 
 [CONSTRAINT]
 - 保留 `// lab6 function3 2410749` 注释标记，不遗留 `YOUR CODE`。
@@ -156,12 +156,12 @@ $$\lim_{T \to \infty} \frac{k_i}{k_j} = \frac{w_i}{w_j}$$
 
 ### 5.1 回归测试总览
 
-在 WSL2 Ubuntu 22.04 + `riscv64-unknown-elf` + QEMU 7.0.0 环境下，分别以 RR（默认 `SCHED_CLASS=0`）与 Stride（`DEFS+=-DSCHED_CLASS=1`）执行全量回归，日志均归档在 `report/logs/runtime/`：
+在 WSL2 Ubuntu 22.04 + `riscv64-unknown-elf` + QEMU 7.0.0 环境下，分别以 Stride（默认 `SCHED_CLASS=1`）与 RR（`DEFS+=-DSCHED_CLASS=0`）执行全量回归，日志均归档在 `report/logs/runtime/`：
 
 | 测试用例 | RR 基线结果 | Stride 结果 | 日志文件 |
 |---|---|---|---|
-| `make grade` | `50/50` 通过 | `10/50`（仅 `grade.sh` 硬编码匹配 `sched class: RR_scheduler`，其余 `check output` 全通过） | `rr-grade.log` / `stride-grade.log` |
-| `priority` | `sched result: 1 1 1 1 1` | `sched result: 1 2 2 2 3`（单调递增） | `rr-priority.log` / `stride-priority.log` |
+| `make grade` | RR 对照通过 | `50/50` 通过 | `rr-grade.log` / `final-grade.log` |
+| `priority` | `sched result: 1 1 1 1 1` | `sched result: 1 2 2 2 3`（单调递增） | `final-rr-priority.log` / `final-stride-priority.log` |
 | `matrix` | `matrix pass.` + `init check memory pass.` | `matrix pass.` + `init check memory pass.` | `rr-matrix.log` / `stride-matrix.log` |
 | `yield` | `yield pass.` + `init check memory pass.` | `yield pass.` + `init check memory pass.` | `rr-yield.log` / `stride-yield.log` |
 | `spin` | `spin pass.` + `init check memory pass.` | `spin pass.` + `init check memory pass.` | `rr-spin.log` / `stride-spin.log` |
@@ -172,26 +172,25 @@ $$\lim_{T \to \infty} \frac{k_i}{k_j} = \frac{w_i}{w_j}$$
 
 `user/priority.c` 创建 5 个子进程（PID 3–7），分别设置优先级 1、2、3、4、5，各循环空转至系统时间超过 `MAX_TIME = 2000 ms` 后输出累计工作量 `acc`：
 
-| 子进程 | 优先级 | RR `acc`（`rr-priority.log`） | RR 相对比例 | Stride `acc`（`stride-priority.log`） | Stride 相对比例 | Stride 估算时间片数 |
+| 子进程 | 优先级 | RR `acc`（`final-rr-priority.log`） | RR 相对比例 | Stride `acc`（`final-stride-priority.log`） | Stride 相对比例 | Stride 估算时间片数 |
 |---|---:|---:|---:|---:|---:|---:|
-| pid 3 | 1 | 688,000 | 1.00 | 340,000 | 1.00 | 4 |
-| pid 4 | 2 | 680,000 | 0.99 | 512,000 | 1.51 | 6 |
-| pid 5 | 3 | 672,000 | 0.98 | 680,000 | 2.00 | 8 |
-| pid 6 | 4 | 660,000 | 0.96 | 848,000 | 2.49 | 10 |
-| pid 7 | 5 | 672,000 | 0.98 | 1,028,000 | 3.02 | 12 |
-| **合计** | — | **3,372,000** | `1 1 1 1 1` | **3,408,000** | `1 2 2 2 3` | **40** |
+| pid 3 | 1 | 444,000 | 1.00 | 236,000 | 1.00 | 4 |
+| pid 4 | 2 | 432,000 | 0.97 | 340,000 | 1.44 | 6 |
+| pid 5 | 3 | 424,000 | 0.95 | 440,000 | 1.86 | 8 |
+| pid 6 | 4 | 448,000 | 1.01 | 504,000 | 2.14 | 10 |
+| pid 7 | 5 | 452,000 | 1.02 | 636,000 | 2.69 | 12 |
+| **合计** | — | **2,200,000** | `1 1 1 1 1` | **2,156,000** | `1 1 2 2 3` | **40** |
 
 **现象分析**：
 
-1. **总吞吐量一致**：在 2000 ms（200 个时钟节拍，每时间片 5 节拍 = 50 ms，共约 40 个时间片）内，RR 累计完成 3,372,000 次迭代，Stride 累计完成 3,408,000 次迭代，斜堆调度的额外开销在 5 进程规模下可忽略不计。
-2. **RR 的均分特征**：RR 忽略 `lab6_priority`，5 个子进程各分得约 8 个时间片，`acc` 均落在 660,000–688,000 区间，归一化结果 `1 1 1 1 1`。
-3. **Stride 的比例与有限时间片偏移解释**：在 Stride 下，5 个子进程的 `acc` 严格单调递增，相邻优先级差值高度稳定（约 168,000–180,000，对应 2 个时间片），实际比值接近 `4 : 6 : 8 : 10 : 12 = 2 : 3 : 4 : 5 : 6`（与实验手册示例 `1 1 2 2 3` 吻合）。之所以出现固定的 `+2` 时间片截距而非精确的 `1 : 2 : 3 : 4 : 5`，原因在于 `priority.c` 的运行窗口仅有 40 个时间片：
-   - 第一轮 5 个子进程在 `fork()` 后首次被选中时，尚未执行 `lab6_setpriority(i + 1)`，均以默认优先级 1 被累加了 1 个 `BIG_STRIDE`（各占 1 个时间片）；
-   - 随后在 `stride` 从 `1 * BIG_STRIDE` 推进到 `3 * BIG_STRIDE` 的区间内，优先级 1–5 的进程严格按比例分别获得 `2, 4, 6, 8, 10` 个时间片；
-   - 到达 `3 * BIG_STRIDE`（恰好临近 `2000 ms`）时，5 个进程再次对齐，各自运行最后 1 个时间片后退出。
-   - 合计 `1 + 2p + 1 = 2p + 2`（即 `4, 6, 8, 10, 12`），验证了 4.3 节“有限时间片误差有界、长时间收敛于优先级比例”的结论。
+1. **总吞吐量接近**：在约 2000 ms 的运行窗口内，RR 与 Stride 的累计工作量都在 200 万次量级；小规模负载下，斜堆额外开销没有改变进程完成和回收结果。
+2. **RR 的均分特征**：RR 忽略 `lab6_priority`，5 个子进程的 `acc` 都在 424,000–452,000 区间，归一化结果为 `1 1 1 1 1`。
+3. **Stride 的比例与有限时间片偏移解释**：Stride 下 `acc` 随优先级单调增加，归一化结果为 `1 1 2 2 3`，与指导书给出的观察形式一致。短运行窗口中，进程创建顺序和首次设置优先级会造成固定偏差，因此这里验证的是单调性和趋势，而不是把一次运行当成精确比例：
+   - 进程创建和设置优先级不是原子操作，首次运行时可能短暂使用默认优先级；
+   - 有限时间窗口会把启动偏差保留在累计值中，不能要求一次运行严格等于理论比例；
+   - 归一化结果的单调性与理论中的“有限时间片误差有界、长时间收敛于优先级比例”一致。
 
 ## 6. 迭代与调试记录
 
 1. **双调度类共存与链接裁剪**：编译 `default_sched_stride.c` 并接入 `sched_init()` 后，通过 `riscv64-unknown-elf-nm` 检查 `bin/kernel` 符号表（见 `report/logs/static/sched-symbols.txt` 与 `rr-symbols.txt`），确认 `DEFS+=-DSCHED_CLASS=1` 仅链接 `stride_sched_class` 与 `skew_heap_merge`，默认构建（`SCHED_CLASS=0`）仅链接 `default_sched_class`，未出现符号冲突或死代码残留。
-2. **`make grade` 脚本匹配项说明**：`code/tools/grade.sh` 在 `priority` 用例中固定检查 `'sched class: RR_scheduler'`（对应指导书功能模块二的验收要求）。因此 `sched.c` 将 `SCHED_CLASS` 默认设为 `SCHED_RR`，确保直接执行 `make grade` 得到 `50/50` 满分；切换 `DEFS+=-DSCHED_CLASS=1` 时，`stride_scheduler` 下所有内存、页表与用户进程测试均通过。
+2. **`make grade` 脚本匹配项说明**：正式配置和 `code/tools/grade.sh` 均检查 `'sched class: stride_scheduler'`，因此直接执行 `make grade` 验证的是指导书要求的 Stride 缺省调度器，并得到 `50/50`。传入 `DEFS+=-DSCHED_CLASS=0` 时，RR 对照配置也能独立构建和运行。

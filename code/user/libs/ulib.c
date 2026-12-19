@@ -23,6 +23,8 @@ int getpid(void) { return sys_getpid(); }
 void pgdir(void) { sys_pgdir(); }
 unsigned int gettime_msec(void) { return (unsigned int)sys_gettime(); }
 void lab6_setpriority(uint32_t priority) { sys_lab6_set_priority(priority); }
+void lab6_setschedhint(uint32_t hint) { sys_lab6_set_sched_hint(hint); }
+uint32_t lab6_getrunticks(void) { return sys_lab6_get_runtime_ticks(); }
 
 void
 __panic(const char *file, int line, const char *fmt, ...)

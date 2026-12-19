@@ -14,5 +14,7 @@ int sys_putc(int c);
 int sys_pgdir(void);
 int sys_gettime(void);
 void sys_lab6_set_priority(uint64_t priority);
+void sys_lab6_set_sched_hint(uint64_t hint);
+uint32_t sys_lab6_get_runtime_ticks(void);
 
 #endif /* !__USER_LIBS_SYSCALL_H__ */
