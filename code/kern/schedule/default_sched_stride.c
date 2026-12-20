@@ -5,8 +5,6 @@
 #include <proc.h>
 #include <skew_heap.h>
 
-#define USE_SKEW_HEAP 1
-
 /* 定义 Stride 调度步长常数，取 32 位有符号整数最大值以保证溢出比较正确。 */
 #define BIG_STRIDE 0x7FFFFFFF
 
@@ -29,29 +27,30 @@ proc_stride_comp_f(void *a, void *b)
 }
 
 // lab6 function3 2410749
-/* 初始化运行队列的链表、斜堆根节点与进程计数。 */
+/* 初始化运行队列的链表、斜堆根节点、进程计数与默认时间片上限。 */
 static void
 stride_init(struct run_queue *rq)
 {
     list_init(&(rq->run_list));
     rq->lab6_run_pool = NULL;
     rq->proc_num = 0;
+    if (rq->max_time_slice <= 0) {
+        rq->max_time_slice = MAX_TIME_SLICE;
+    }
 }
 
 // lab6 function3 2410749
-/* 将可运行进程插入斜堆运行池，校正时间片并更新队列归属与计数。 */
+/* 将可运行进程插入斜堆运行池，规范化时间片与优先级并更新队列归属与计数。 */
 static void
 stride_enqueue(struct run_queue *rq, struct proc_struct *proc)
 {
     assert(proc->rq == NULL);
-#if USE_SKEW_HEAP
     rq->lab6_run_pool = skew_heap_insert(rq->lab6_run_pool, &(proc->lab6_run_pool), proc_stride_comp_f);
-#else
-    assert(list_empty(&(proc->run_link)));
-    list_add_before(&(rq->run_list), &(proc->run_link));
-#endif
     if (proc->time_slice <= 0 || proc->time_slice > rq->max_time_slice) {
         proc->time_slice = rq->max_time_slice;
+    }
+    if (proc->lab6_priority == 0) {
+        proc->lab6_priority = 1;
     }
     proc->rq = rq;
     rq->proc_num++;
@@ -64,12 +63,7 @@ stride_dequeue(struct run_queue *rq, struct proc_struct *proc)
 {
     assert(proc->rq == rq);
     assert(rq->proc_num > 0);
-#if USE_SKEW_HEAP
     rq->lab6_run_pool = skew_heap_remove(rq->lab6_run_pool, &(proc->lab6_run_pool), proc_stride_comp_f);
-#else
-    assert(!list_empty(&(proc->run_link)));
-    list_del_init(&(proc->run_link));
-#endif
     proc->rq = NULL;
     rq->proc_num--;
 }
@@ -79,31 +73,12 @@ stride_dequeue(struct run_queue *rq, struct proc_struct *proc)
 static struct proc_struct *
 stride_pick_next(struct run_queue *rq)
 {
-#if USE_SKEW_HEAP
     if (rq->lab6_run_pool == NULL) {
         return NULL;
     }
     struct proc_struct *p = le2proc(rq->lab6_run_pool, lab6_run_pool);
-#else
-    list_entry_t *le = list_next(&(rq->run_list));
-    if (le == &(rq->run_list)) {
-        return NULL;
-    }
-    struct proc_struct *p = le2proc(le, run_link);
-    le = list_next(le);
-    while (le != &(rq->run_list)) {
-        struct proc_struct *q = le2proc(le, run_link);
-        if ((int32_t)(p->lab6_stride - q->lab6_stride) > 0) {
-            p = q;
-        }
-        le = list_next(le);
-    }
-#endif
-    if (p->lab6_priority == 0) {
-        p->lab6_stride += BIG_STRIDE;
-    } else {
-        p->lab6_stride += BIG_STRIDE / p->lab6_priority;
-    }
+    uint32_t priority = (p->lab6_priority == 0) ? 1 : p->lab6_priority;
+    p->lab6_stride += BIG_STRIDE / priority;
     return p;
 }
 

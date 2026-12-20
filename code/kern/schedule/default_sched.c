@@ -57,7 +57,6 @@ RR_pick_next(struct run_queue *rq)
     if (list_empty(&rq->run_list)) {
         return NULL;
     }
-    sched_count_comparison();
     return le2proc(list_next(&rq->run_list), run_link);
 }
 

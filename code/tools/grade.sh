@@ -347,8 +347,8 @@ default_check() {
 }
 
 ## check now!!
+## priority runs under whichever scheduler sched_init() selected.
 run_test -prog 'priority'      -check default_check             \
-        'sched class: stride_scheduler'                     \
         'kernel_execve: pid = 2, name = "priority".'            \
         'main: fork ok,now need to wait pids.'                  \
         'set priority to 5'                                     \

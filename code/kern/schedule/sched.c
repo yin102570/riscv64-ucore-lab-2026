@@ -12,7 +12,6 @@
 #define SCHED_SJF 3
 #define SCHED_PRIORITY 4
 #define SCHED_HRRN 5
-#define SCHED_CFS 6
 
 #ifndef SCHED_CLASS
 #define SCHED_CLASS SCHED_STRIDE
@@ -32,14 +31,13 @@ sched_class_enqueue(struct proc_struct *proc)
     /* idleproc is the fallback, never a member of a runnable queue. */
     if (proc != idleproc) {
         proc->sched_enqueue_tick = rq->clock;
+#if SCHED_METRICS
         if (!proc->sched_has_arrived) {
             proc->sched_arrival_tick = rq->clock;
             proc->sched_comparisons_at_arrival = rq->comparisons;
             proc->sched_has_arrived = 1;
         }
-        if (proc->sched_metrics_enabled) {
-            rq->metrics_enabled = 1;
-        }
+#endif
         sched_class->enqueue(rq, proc);
     }
 }
@@ -47,21 +45,30 @@ sched_class_enqueue(struct proc_struct *proc)
 static inline void
 sched_class_dequeue(struct proc_struct *proc)
 {
+#if SCHED_METRICS
     if (proc != idleproc && proc->sched_enqueue_tick <= rq->clock) {
         proc->sched_wait_ticks += rq->clock - proc->sched_enqueue_tick;
     }
+#endif
     sched_class->dequeue(rq, proc);
 }
 
 static inline struct proc_struct *
 sched_class_pick_next(void)
 {
-    rq->decisions++;
     struct proc_struct *proc = sched_class->pick_next(rq);
-    if (proc != NULL && !proc->sched_has_dispatched) {
-        proc->sched_first_dispatch_tick = rq->clock;
-        proc->sched_has_dispatched = 1;
+#if SCHED_METRICS
+    if (proc != NULL) {
+        /* 仅将非空就绪队列的有效选择计入 decisions，空队列回退单列。 */
+        rq->decisions++;
+        if (!proc->sched_has_dispatched) {
+            proc->sched_first_dispatch_tick = rq->clock;
+            proc->sched_has_dispatched = 1;
+        }
+    } else {
+        rq->idle_decisions++;
     }
+#endif
     return proc;
 }
 
@@ -93,8 +100,6 @@ sched_init(void)
     sched_class = &priority_sched_class;
 #elif SCHED_CLASS == SCHED_HRRN
     sched_class = &hrrn_sched_class;
-#elif SCHED_CLASS == SCHED_CFS
-    sched_class = &cfs_sched_class;
 #else
 #error "Unsupported SCHED_CLASS"
 #endif
@@ -102,15 +107,16 @@ sched_init(void)
     rq = &__rq;
     rq->max_time_slice = MAX_TIME_SLICE;
     rq->clock = 0;
-    rq->min_vruntime = 0;
     rq->comparisons = 0;
     rq->decisions = 0;
-    rq->metrics_enabled = 0;
+    rq->idle_decisions = 0;
+    rq->metrics_enabled = (SCHED_METRICS != 0);
     sched_class->init(rq);
 
     cprintf("sched class: %s\n", sched_class->name);
 }
 
+#if SCHED_METRICS
 void
 sched_count_comparison(void)
 {
@@ -120,22 +126,15 @@ sched_count_comparison(void)
 }
 
 void
-sched_enable_metrics(void)
-{
-    if (rq != NULL) {
-        rq->metrics_enabled = 1;
-    }
-}
-
-void
 sched_print_exit_metrics(struct proc_struct *proc)
 {
-    if (!proc->sched_metrics_enabled || !proc->sched_has_arrived) {
+    if (!rq->metrics_enabled || !proc->sched_metrics_enabled ||
+        !proc->sched_has_arrived || proc->mm == NULL) {
         return;
     }
     uint32_t response = proc->sched_first_dispatch_tick - proc->sched_arrival_tick;
     uint32_t turnaround = rq->clock - proc->sched_arrival_tick;
-    cprintf("SCHED_METRIC pid=%d name=%s hint=%d weight=%d response=%d wait=%d run=%d turnaround=%d comparisons=%d\n",
+    cprintf("SCHED_METRIC pid=%d name=%s hint=%d weight=%d response=%d wait=%d run=%d turnaround=%d global_comparisons_delta=%d\n",
             proc->pid, proc->name, proc->lab6_sched_hint, proc->lab6_priority,
             response, proc->sched_wait_ticks, proc->sched_run_ticks, turnaround,
             (uint32_t)(rq->comparisons - proc->sched_comparisons_at_arrival));
@@ -145,12 +144,17 @@ void
 sched_print_summary(void)
 {
     if (rq->metrics_enabled) {
-        cprintf("SCHED_TOTAL policy=%s ticks=%d decisions=%d comparisons=%d comparisons_per_decision=%d\n",
+        /* 放大 100 倍保留两位小数，避免整数除法截断为 0。 */
+        uint32_t avg_x100 = rq->decisions == 0
+            ? 0
+            : (uint32_t)(rq->comparisons * 100 / rq->decisions);
+        cprintf("SCHED_TOTAL policy=%s ticks=%d decisions=%d idle_decisions=%d comparisons=%d comparisons_per_decision_x100=%d\n",
                 sched_class->name, rq->clock, (uint32_t)rq->decisions,
-                (uint32_t)rq->comparisons,
-                rq->decisions == 0 ? 0 : (uint32_t)(rq->comparisons / rq->decisions));
+                (uint32_t)rq->idle_decisions, (uint32_t)rq->comparisons, avg_x100);
     }
 }
+
+#endif /* SCHED_METRICS */
 
 void
 wakeup_proc(struct proc_struct *proc)

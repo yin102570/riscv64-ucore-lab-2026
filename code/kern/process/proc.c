@@ -606,10 +606,10 @@ alloc_proc(void)
         proc->sched_first_dispatch_tick = 0;
         proc->sched_wait_ticks = 0;
         proc->sched_run_ticks = 0;
-        proc->lab6_vruntime = 0;
+        proc->sched_comparisons_at_arrival = 0;
         proc->sched_has_arrived = 0;
         proc->sched_has_dispatched = 0;
-        proc->sched_metrics_enabled = 0;
+        proc->sched_metrics_enabled = (SCHED_METRICS != 0);
     }
     return proc;
 }
@@ -716,9 +716,9 @@ do_fork(uint32_t clone_flags, uintptr_t stack, struct trapframe *tf)
         goto fork_out;
     }
     proc->parent = current;
+    /* 继承父进程调度权重与提示，供 schedbench 等负载在子进程首次入队时立即生效。 */
     proc->lab6_priority = current->lab6_priority;
     proc->lab6_sched_hint = current->lab6_sched_hint;
-    proc->sched_metrics_enabled = current->sched_metrics_enabled;
 
     ret = setup_kstack(proc);
     if (ret != 0)
@@ -818,6 +818,7 @@ lab6_set_priority(uint32_t priority)
     current->lab6_priority = (priority == 0) ? 1 : priority;
 }
 
+/* 仅记录调度服务时间提示，不附带开启全局统计开关。 */
 void
 lab6_set_sched_hint(uint32_t hint)
 {
@@ -825,8 +826,6 @@ lab6_set_sched_hint(uint32_t hint)
         hint = 1;
     }
     current->lab6_sched_hint = hint;
-    current->sched_metrics_enabled = 1;
-    sched_enable_metrics();
 }
 
 uint32_t

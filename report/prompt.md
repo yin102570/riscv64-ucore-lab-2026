@@ -8,6 +8,5 @@
 | `prompts/module2.md` | RR 五个接口、链表不变量和时间片 |
 | `prompts/module3.md` | Stride、斜堆、溢出比较和比例证明 |
 | `prompts/challenge1.md` | FIFO、SJF、Priority、HRRN 与定量测试 |
-| `prompts/challenge2.md` | 简化 CFS、vruntime、权重和对照实验 |
 
 提示词记录中的命令使用 WSL2、`riscv64-unknown-elf-gcc` 和 QEMU；不把没有实际运行过的输出写入报告。

@@ -75,7 +75,6 @@ struct proc_struct
     uint32_t sched_first_dispatch_tick;
     uint32_t sched_wait_ticks;
     uint32_t sched_run_ticks;
-    uint64_t lab6_vruntime;
     uint64_t sched_comparisons_at_arrival;
     bool sched_has_arrived;
     bool sched_has_dispatched;

@@ -7,6 +7,10 @@
 
 #define MAX_TIME_SLICE 5
 
+#ifndef SCHED_METRICS
+#define SCHED_METRICS 0
+#endif
+
 struct proc_struct;
 struct run_queue;
 
@@ -37,9 +41,9 @@ struct run_queue
     int max_time_slice;
     skew_heap_entry_t *lab6_run_pool;
     uint32_t clock;
-    uint64_t min_vruntime;
     uint64_t comparisons;
     uint64_t decisions;
+    uint64_t idle_decisions;
     bool metrics_enabled;
 };
 
@@ -47,9 +51,14 @@ void sched_init(void);
 void wakeup_proc(struct proc_struct *proc);
 void schedule(void);
 void sched_class_proc_tick(struct proc_struct *proc);
+#if SCHED_METRICS
 void sched_print_exit_metrics(struct proc_struct *proc);
 void sched_print_summary(void);
 void sched_count_comparison(void);
-void sched_enable_metrics(void);
+#else
+static inline void sched_print_exit_metrics(struct proc_struct *proc) { (void)proc; }
+static inline void sched_print_summary(void) {}
+static inline void sched_count_comparison(void) {}
+#endif
 
 #endif /* !__KERN_SCHEDULE_SCHED_H__ */

@@ -10,7 +10,9 @@
 `sched_init()` 中保留单一调度类切换点，通过 `SCHED_CLASS` 宏控制调度器：
 
 - `SCHED_STRIDE = 1`（默认）：绑定 `stride_sched_class`，完成指导书要求的缺省调度器替换；
-- `SCHED_RR = 0`：绑定 `default_sched_class`，作为对照配置。
+- `SCHED_RR = 0`：绑定 `default_sched_class`，作为对照配置；
+- `SCHED_FIFO = 2`、`SCHED_SJF = 3`、`SCHED_PRIORITY = 4`、`SCHED_HRRN = 5`：Challenge 1 调度类；
+- `SCHED_METRICS = 0`（默认关闭，零追踪开销），运行 `schedbench` 采集指标时传入 `DEFS+=-DSCHED_METRICS=1`。
 
 ### 默认构建（Stride 调度器与 `make grade`）
 

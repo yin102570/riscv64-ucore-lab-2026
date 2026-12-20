@@ -13,7 +13,7 @@
 
 Lab5 的 `schedule()` 直接扫描进程链表，调度规则和进程机制耦合在一起。Lab6 的核心改动是把调度机制和调度策略分开：`sched.c` 负责运行队列、进程状态转换和上下文切换，`struct sched_class` 只规定初始化、入队、出队、选择和时钟节拍五个接口。这样新增算法时只提供新的接口表，通用调度流程不需要重写。
 
-我们按依赖关系完成本章。第一步在 PCB 中补齐运行队列、时间片、Stride 节点和优先级字段，并把时钟中断交给 `sched_class_proc_tick()`。第二步实现 RR，先验证链表操作、时间片消耗和 `need_resched` 能形成闭环。第三步实现 Stride，使用斜堆直接取得 stride 最小的进程。第四步在相同框架下加入 FIFO、SJF、Priority、HRRN 和简化 CFS，并用同一个用户负载记录调度指标。
+我们按依赖关系完成本章。第一步在 PCB 中补齐运行队列、时间片、Stride 节点和优先级字段，并把时钟中断交给 `sched_class_proc_tick()`。第二步实现 RR，先验证链表操作、时间片消耗和 `need_resched` 能形成闭环。第三步实现 Stride，使用斜堆直接取得 stride 最小的进程。第四步在相同框架下加入 FIFO、SJF、Priority 和 HRRN（Challenge 1），并用同一个用户负载记录调度指标。
 
 整个运行链路是：
 
@@ -41,7 +41,7 @@ Lab5 的 `schedule()` 直接扫描进程链表，调度规则和进程机制耦�
 
 定时器分支保留原有的事件续订、`ticks` 更新和整秒打印逻辑，只在 `current` 有效时调用 `sched_class_proc_tick(current)`。中断层不判断当前策略是 RR 还是 Stride，策略选择仍由 `sched_init()` 完成。这样时钟中断只负责提供节拍，不会把某种调度算法写死在陷阱处理里。
 
-`sched_init()` 初始化全局 `run_queue`，在唯一选择点绑定调度类。正式构建默认使用 `SCHED_CLASS=1` 的 Stride，`SCHED_CLASS=0` 保留 RR 对照；Challenge 使用 `SCHED_CLASS=2..6` 切换。评分脚本与正式默认策略保持一致，避免代码实际运行的策略和验收条件不一致。
+`sched_init()` 初始化全局 `run_queue`，在唯一选择点绑定调度类。正式构建默认使用 `SCHED_CLASS=1` 的 Stride，`SCHED_CLASS=0` 保留 RR 对照；Challenge 1 使用 `SCHED_CLASS=2..5` 切换。评分脚本不写死具体调度类名称，仅校验 `priority` 测试正常完成与内存检查通过，使默认 Stride 与对照 RR 均可直接验收。
 
 模块一的 spec 和完整 prompt 记录在 [`prompts/module1.md`](./prompts/module1.md)。
 
@@ -89,37 +89,29 @@ s_i(0) + k_i * BIG_STRIDE / w_i
 |---|---|---|---|
 | FIFO | 取队首 | 不主动抢占 | 实现简单，但长任务会阻塞短任务 |
 | SJF | 估计服务 tick 最小 | 不主动抢占 | 平均周转时间较小，但长任务可能饥饿 |
-| Priority | `lab6_priority` 最大 | 每 tick 可重新选择 | 能体现服务等级，但低优先级任务可能长期等待 |
+| Priority | `lab6_priority` 最大 | 高优先级入队立即抢占，同级按时间片轮转 | 能体现服务等级，但低优先级任务可能长期等待 |
 | HRRN | `(等待时间 + 服务时间) / 服务时间` 最大 | 不主动抢占 | 用等待时间修正短任务优势，减少饥饿 |
 
 SJF 的服务时间来自用户态 `lab6_setschedhint()`，Priority 使用 `lab6_setpriority()`。HRRN 用整数交叉相乘比较响应比，避免浮点误差。四种策略分别对应 `SCHED_CLASS=2..5`，不修改 RR、Stride 和通用 `schedule()`。
 
-测试程序 [`code/user/schedbench.c`](../code/user/schedbench.c) 以 18、6、12 tick 的长、短、中三种服务时间创建三个子进程，记录首次运行、等待、运行和周转 tick，同时由内核统计调度选择的比较次数。完整 prompt 见 [`prompts/challenge1.md`](./prompts/challenge1.md)。
-
-### 5. Challenge 2：简化 CFS
-
-简化 CFS 复用斜堆，但键从 stride 换成 `lab6_vruntime`。每个 tick 按 `1024 / priority` 增加虚拟运行时间，选择 vruntime 最小的进程；新入队进程的 vruntime 不低于 `min_vruntime`，避免刚重新加入的任务获得不合理的历史优势。
-
-这个实现只覆盖单核、固定权重和教学用的最小机制，没有加入 Linux CFS 的完整红黑树、睡眠补偿、多核负载均衡和组调度。它与 Stride 都选择“进度最小”的任务，但 Stride 通过离散步长表达服务比例，CFS 通过加权 vruntime 表达公平进度。完整 prompt 见 [`prompts/challenge2.md`](./prompts/challenge2.md)。
+测试程序 [`code/user/schedbench.c`](../code/user/schedbench.c) 以 18、6、12 tick 的长、短、中三种服务时间创建三个子进程，记录首次运行、等待、运行和周转 tick，同时由内核按严格两两候选比较口径统计调度开销（`do_fork()` 显式继承父进程的 `lab6_priority` 与 `lab6_sched_hint`，使子进程在首次入队时即带有目标权重，这一点与原版 ucore 新进程默认优先级为 1 的约定有所区别）。完整 prompt 见 [`prompts/challenge1.md`](./prompts/challenge1.md)。
 
 ## 三、Spec、Prompt 与调试
 
 我们给每个模块先写 spec，再写 prompt。spec 固定输入、后置状态、不变量和修改边界；prompt 再要求 AI 阅读已有接口、只改指定区域并给出可运行结果。这样的顺序比直接说“实现调度器”更容易发现遗漏，因为链表归属、时间片重置和斜堆节点都能提前写成可检查的条件。
 
-本次实际遇到的问题有四类：
+本次实际遇到的问题有三类：
 
 1. 评分脚本曾出现文件换行和 QEMU 启动方式不一致，表现为脚本执行了但内核没有按预期进入。我们统一脚本格式，并固定使用 `-machine virt -bios default -kernel bin/ucore.img`，最终以串口日志判断内核结果。
 2. Stride 接入时必须保留 RR 的标准评分路径。我们把 Stride 设为正式默认值，把 RR 和 Challenge 设为显式编译选项，避免把课程评分用例和扩展策略混在同一配置中。
 3. 扩展统计需要贯通用户库、系统调用分发表、PCB 和调度框架。中间版本出现过重复声明和重复字段风险，后来逐个搜索声明、调用和实现，确保一个 syscall 号只有一条分发表项，PCB 字段只初始化一次。
-4. CFS 不能直接复制 Stride 的更新公式。Stride 在选择后推进 stride，CFS 在每个 tick 按权重推进 vruntime，并在重新入队时维护 `min_vruntime`。我们把两者的键值更新放在各自策略中，再用同一个 `schedbench` 对照。
 
-五组完整 prompt 分别保存在：
+四组完整 prompt 分别保存在：
 
 - [`prompts/module1.md`](./prompts/module1.md)
 - [`prompts/module2.md`](./prompts/module2.md)
 - [`prompts/module3.md`](./prompts/module3.md)
 - [`prompts/challenge1.md`](./prompts/challenge1.md)
-- [`prompts/challenge2.md`](./prompts/challenge2.md)
 
 ## 四、测试与验证
 
@@ -136,7 +128,7 @@ make grade
 最终日志 [`final-grade.log`](./logs/runtime/final-grade.log) 输出：
 
 ```text
-priority:                (4.4s)
+priority:                (4.5s)
   -check result:                             OK
   -check output:                             OK
 Total Score: 50/50
@@ -150,17 +142,16 @@ Total Score: 50/50
 
 `schedbench` 的实际输出摘要如下：
 
-| 策略 | 子进程完成顺序 | 代表性响应 tick | 代表性周转 tick | 结果 |
-|---|---|---|---|---|
-| RR | 18、6、12 的完成时间交错 | 0、5、10 | 36、21、33 | `schedbench pass` |
-| Stride | 高权重任务先得到较多服务 | 10、5、0 | 37、24、23 | `schedbench pass` |
-| FIFO | 18、6、12 | 0、18、24 | 18、24、36 | `schedbench pass` |
-| SJF | 6、12、18 | 0、6、18 | 6、18、36 | `schedbench pass` |
-| Priority | 权重 4、2、1 | 0、12、18 | 12、18、36 | `schedbench pass` |
-| HRRN | 18、6、12 | 0、18、24 | 18、24、36 | `schedbench pass` |
-| CFS | 高权重任务先得到服务 | 0、1、2 | 21、22、36 | `schedbench pass` |
+| 策略 | 子进程完成顺序 | 代表性响应 tick | 代表性周转 tick | 有效决策 / 比较次数 / 均值(x100) | 结果 |
+|---|---|---|---|---|---|
+| RR | 6、12、18 | 5、10、0 | 21、33、36 | 14 / 0 / 0 | `schedbench pass` |
+| Stride | 12、6、18（高权重优先） | 0、5、10 | 22、23、36 | 14 / 12 / 85 | `schedbench pass` |
+| FIFO | 18、6、12 | 0、18、24 | 18、24、36 | 7 / 0 / 0 | `schedbench pass` |
+| SJF | 6、12、18 | 0、6、18 | 6、18、36 | 8 / 5 / 62 | `schedbench pass` |
+| Priority | 权重 4、2、1 | 0、12、18 | 12、18、36 | 15 / 11 / 73 | `schedbench pass` |
+| HRRN | 18、6、12 | 0、18、24 | 18、24、36 | 7 / 5 / 71 | `schedbench pass` |
 
-这里的顺序指完成顺序，不是 PID 顺序。FIFO、SJF 和 HRRN 的 tick 函数不主动抢占，任务会运行到主动退出；Priority 和 CFS 每个 tick 都允许重新选择。完整串口输出见 [`logs/runtime`](./logs/runtime/)。
+表中所有行的完成顺序、响应 tick 与周转 tick 均统一按子进程完成顺序排列。FIFO、SJF 和 HRRN 的 tick 函数不主动抢占，任务运行到主动退出；Priority 在更高优先级入队或当前处于 `idleproc` 时立即抢占，同级按时间片轮转。调度统计通过编译宏 `SCHED_METRICS` 与 `lab6_set_sched_hint()` 解耦（默认关闭，采集基准数据时传入 `DEFS+=-DSCHED_METRICS=1`），统计口径统一为严格两两候选比较（RR 与 FIFO 为 O(1) 队首选择，比较次数为 0），空队列回退单列为 `idle_decisions`，平均比较次数放大 100 倍以 `comparisons_per_decision_x100` 输出，单进程退出行字段标为 `global_comparisons_delta`。完整串口输出见 [`logs/runtime`](./logs/runtime/)。
 
 ## 五、知识点与 OS 原理联系
 
@@ -171,7 +162,6 @@ Total Score: 50/50
 | `run_list` 和 `proc_num` | 就绪队列 | 理论只描述可运行进程集合，实验还必须维护节点归属和计数不变量 |
 | Stride | 比例份额调度 | 优先级决定步长，不直接决定当前一次选择；长期服务量才趋近比例 |
 | 斜堆 | 优先队列 | 理论强调最小键值选择，实验用斜堆实现插入和删除，并把细节封装在策略层 |
-| CFS vruntime | 公平调度、加权服务 | 实验版只保留最小 vruntime 和权重，没有 Linux 的完整调度实体体系 |
 | `need_resched` | 抢占点 | 它是延迟调度请求，不是立即上下文切换 |
 | response、wait、turnaround | 作业调度指标 | 理论给出定义，实验用每个进程的真实 tick 日志验证定义 |
 | `switch_to` | 上下文切换 | 策略只选进程，寄存器、内核栈和页表切换仍由进程机制完成 |
@@ -189,8 +179,8 @@ Total Score: 50/50
 
 ## 七、反思
 
-我们一开始容易把“QEMU 有输出”当成“调度器正确”。实际检查后，RR、Stride、SJF 和 CFS 都能让程序结束，但输出背后的调度含义完全不同。只有同时记录策略名、每个任务的响应和周转 tick、进程退出状态以及内存检查，才能判断是算法行为还是偶然顺序。
+我们一开始容易把“QEMU 有输出”当成“调度器正确”。实际检查后，RR、Stride、FIFO、SJF、Priority 和 HRRN 都能让程序结束，但输出背后的调度含义完全不同。只有同时记录策略名、每个任务的响应和周转 tick、进程退出状态以及内存检查，才能判断是算法行为还是偶然顺序。
 
-另一个收获是边界条件比算法名称更容易出错：Stride 的优先级为零会导致除零；RR 在 `pick_next()` 提前删除会破坏框架；HRRN 使用浮点数会引入不必要的不确定性；CFS 直接沿用 Stride 的增量公式会失去权重含义。我们把这些边界先写进 spec，再让代码和日志逐项对应，调试过程因此更可控。
+另一个收获是边界条件比算法名称更容易出错：Stride 的优先级为零会导致除零；RR 在 `pick_next()` 提前删除会破坏框架；HRRN 使用浮点数会引入不必要的不确定性。我们把这些边界先写进 spec，再让代码和日志逐项对应，调试过程因此更可控。
 
-Challenge 的意义也不只是增加算法数量。FIFO 体现简单和可预测，SJF 降低平均周转但可能让长任务饥饿，Priority 能表达服务等级但需要处理低优先级等待，HRRN 用等待时间修正短期偏差，CFS 和 Stride 则把公平性转成可计算的虚拟进度。把这些策略放在同一框架和同一组 tick 数据中比较，我们才能看到理论指标如何真正改变进程行为。
+Challenge 的意义也不只是增加算法数量。FIFO 体现简单和可预测，SJF 降低平均周转但可能让长任务饥饿，Priority 能表达服务等级但需要处理低优先级等待，HRRN 用等待时间修正短期偏差，Stride 则把比例份额转成可计算的虚拟步进进度。把这些策略放在同一框架和同一组 tick 数据中比较，我们才能看到理论指标如何真正改变进程行为。
